@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Diario di famiglia",
+    "slug": "diario-di-famiglia",
+    "scheme": "diariodifamiglia",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.diariodifamiglia.app",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Diario di famiglia usa le foto scelte da te per allegare referti e documenti, salvandoli solo sul telefono.",
+        "NSDocumentsFolderUsageDescription": "Diario di famiglia usa i documenti scelti da te per allegare referti, salvandoli solo sul telefono."
+      }
+    },
+    "android": {
+      "package": "com.diariodifamiglia.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#E7F0EC",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-sharing",
+      "expo-notifications",
+      "expo-document-picker"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
