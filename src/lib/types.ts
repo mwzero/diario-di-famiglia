@@ -2,6 +2,7 @@ export type ParentId = string;
 export type MemberRole = 'Amministratore' | 'Familiare' | 'Sola lettura';
 export type DeadlineType =
   | 'Attività'
+  | 'Cosa da fare'
   | 'Farmaco da comprare'
   | 'Visita da prenotare'
   | 'Piano da rinnovare'
@@ -88,6 +89,11 @@ export interface Medication {
   lowThreshold: number;
   purchaseQuantity: number;
   notes: string;
+  activeIngredient: string;
+  packageInfo: string;
+  aic: string;
+  atc: string;
+  leafletUrl: string;
   active: number;
   lastPurchasedAt: string | null;
   isDemo: number;

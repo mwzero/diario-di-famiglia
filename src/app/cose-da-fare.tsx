@@ -1,2 +1,2 @@
-import { TasksScreen } from '../screens/main';
-export default TasksScreen;
+import { Redirect } from 'expo-router';
+export default function LegacyRoute() { return <Redirect href="/famiglia" />; }

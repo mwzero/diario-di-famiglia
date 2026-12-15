@@ -1,2 +1,2 @@
-import { AgendaScreen } from '../screens/main';
-export default AgendaScreen;
+import { Redirect } from 'expo-router';
+export default function LegacyRoute() { return <Redirect href="/famiglia" />; }

@@ -5,7 +5,6 @@
     "scheme": "diariodifamiglia",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -17,16 +16,15 @@
     },
     "android": {
       "package": "com.diariodifamiglia.app",
-      "adaptiveIcon": {
-        "backgroundColor": "#E7F0EC",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "bundler": "metro",
+      "output": "static",
+      "name": "Diario di famiglia",
+      "themeColor": "#176B5B",
+      "backgroundColor": "#F7F3EC",
+      "lang": "it"
     },
     "plugins": [
       "expo-router",
@@ -36,7 +34,8 @@
       "expo-document-picker"
     ],
     "experiments": {
-      "typedRoutes": true
+      "typedRoutes": true,
+      "baseUrl": "/diario-di-famiglia"
     }
   }
 }

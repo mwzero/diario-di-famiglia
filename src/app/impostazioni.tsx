@@ -1,2 +1,2 @@
-import { SettingsScreen } from '../screens/main';
+import { SettingsScreen } from '../screens/settings';
 export default SettingsScreen;

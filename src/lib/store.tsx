@@ -3,7 +3,7 @@ import { Alert, Linking, Platform, Share } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { Directory, File, Paths } from 'expo-file-system';
 import {
-  deleteRow, loadData, newId, nowIso, resetDatabase, saveRow, setSetting,
+  deleteRow, loadData, newId, nowIso, replaceAllData, resetDatabase, saveRow, setSetting as dbSetSetting,
 } from './db';
 import type {
   AppData, Appointment, Deadline, Medication, TreatmentPlan,
@@ -33,6 +33,13 @@ interface StoreValue {
   deleteLocalFile: (uri?: string | null) => Promise<void>;
   setNotificationsEnabled: (enabled: boolean) => Promise<boolean>;
   reset: (mode: 'demo' | 'empty') => Promise<void>;
+  undoLast: () => Promise<void>;
+  undoLabel: string | null;
+  clearUndo: () => void;
+  postponeDeadline: (deadline: Deadline) => Promise<void>;
+  setSetting: (key: string, value: string) => Promise<void>;
+  setCurrentMember: (id: string) => Promise<void>;
+  exportJson: () => string;
   parentName: (id?: string | null) => string;
   memberName: (id?: string | null) => string;
 }
@@ -51,7 +58,7 @@ async function syncNotifications(data: AppData, requestPermission: boolean): Pro
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('scadenze', {
         name: 'Scadenze Diario di famiglia',
-        importance: Notifications.AndroidImportance.HIGH,
+        importance: 6, // AndroidImportance.HIGH
         vibrationPattern: [0, 200, 100, 200],
       });
     }
@@ -115,8 +122,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<AppData>(emptyData);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [undoSnapshot, setUndoSnapshot] = useState<{ label: string; data: AppData } | null>(null);
   const dataRef = useRef(data);
-  dataRef.current = data;
+  useEffect(() => { dataRef.current = data; }, [data]);
 
   const refresh = useCallback(async () => {
     try {
@@ -132,7 +140,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => { if (!cancelled) await refresh(); })();
+    return () => { cancelled = true; };
+  }, [refresh]);
 
   const currentMemberId = useMemo(
     () => data.members.find((m) => m.isMe === 1)?.id ?? data.members[0]?.id ?? null,
@@ -145,6 +157,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   const remove = useCallback(async (table: string, id: string) => {
+    setUndoSnapshot({ label: 'Eliminazione annullata', data: dataRef.current });
     await deleteRow(table, id);
     await refresh();
   }, [refresh]);
@@ -215,6 +228,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [currentMemberId, ensureDeadline]);
 
   const completeDeadline = useCallback(async (deadline: Deadline) => {
+    setUndoSnapshot({ label: `Annullato: ${deadline.title}`, data: dataRef.current });
     const now = nowIso();
     const current = dataRef.current;
     if (deadline.linkedType === 'medication' && deadline.linkedId) {
@@ -256,6 +270,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [currentMemberId, refresh]);
 
   const completeVisitBooking: StoreValue['completeVisitBooking'] = useCallback(async (deadline, appointment) => {
+    setUndoSnapshot({ label: `Annullato: ${deadline.title}`, data: dataRef.current });
     const now = nowIso();
     const appt: Appointment = {
       ...appointment, id: newId('appointment'), isDemo: 0, createdAt: now, updatedAt: now,
@@ -283,6 +298,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (phone.length >= 8) {
         channel = 'WhatsApp';
         await Linking.openURL(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`);
+      } else if (Platform.OS === 'web') {
+        channel = 'WhatsApp Web';
+        await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(message)}`);
       } else {
         await Share.share({ title: 'Avviso Diario di famiglia', message });
       }
@@ -298,6 +316,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   const copyAttachmentLocally = useCallback(async (uri: string, name: string) => {
+    if (Platform.OS === 'web') return uri; // su web niente copia locale: solo metadati
     const dir = new Directory(Paths.document, 'referti');
     dir.create({ idempotent: true, intermediates: true });
     const safeName = name.replace(/[^\w.\-]+/g, '_') || 'allegato';
@@ -307,7 +326,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const deleteLocalFile = useCallback(async (uri?: string | null) => {
-    if (!uri) return;
+    if (!uri || Platform.OS === 'web') return;
     try {
       const file = new File(uri);
       if (file.exists) file.delete();
@@ -317,7 +336,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setNotificationsEnabled = useCallback(async (enabled: boolean) => {
-    await setSetting('notificationsEnabled', enabled ? '1' : '0');
+    await dbSetSetting('notificationsEnabled', enabled ? '1' : '0');
     const next = await loadData();
     setData(next);
     dataRef.current = next;
@@ -329,11 +348,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await refresh();
   }, [refresh]);
 
+  const undoLast = useCallback(async () => {
+    if (!undoSnapshot) return;
+    await replaceAllData(undoSnapshot.data);
+    setUndoSnapshot(null);
+    await refresh();
+  }, [undoSnapshot, refresh]);
+
+  const postponeDeadline = useCallback(async (deadline: Deadline) => {
+    setUndoSnapshot({ label: `Annullato rinvio: ${deadline.title}`, data: dataRef.current });
+    const due = new Date(deadline.dueAt);
+    due.setDate(due.getDate() + 1);
+    await saveRow('deadlines', { ...deadline, dueAt: due.toISOString(), updatedAt: nowIso() });
+    await refresh();
+  }, [refresh]);
+
+  const setSetting = useCallback(async (key: string, value: string) => {
+    await dbSetSetting(key, value);
+    await refresh();
+  }, [refresh]);
+
+  const setCurrentMember = useCallback(async (id: string) => {
+    for (const m of dataRef.current.members) {
+      const isMe = m.id === id ? 1 : 0;
+      if (m.isMe !== isMe) await saveRow('members', { ...m, isMe, updatedAt: nowIso() });
+    }
+    await refresh();
+  }, [refresh]);
+
   const value: StoreValue = {
     data, loading, error, currentMemberId, refresh, save, remove, addDiaryNote,
     completeDeadline, completeVisitBooking, ensureMedicationDeadline,
     ensurePlanDeadline, ensureAppointmentDeadline, openWhatsAppAlert,
     copyAttachmentLocally, deleteLocalFile, setNotificationsEnabled, reset,
+    undoLast, undoLabel: undoSnapshot?.label ?? null, clearUndo: () => setUndoSnapshot(null),
+    postponeDeadline, setSetting, setCurrentMember,
+    exportJson: () => JSON.stringify(dataRef.current, null, 2),
     parentName: (id) => data.parents.find((p) => p.id === id)?.name ?? 'Famiglia',
     memberName: (id) => data.members.find((m) => m.id === id)?.name ?? 'Non assegnato',
   };

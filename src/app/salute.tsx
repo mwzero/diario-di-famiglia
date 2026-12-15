@@ -1,2 +1,2 @@
-import { HealthScreen } from '../screens/health';
-export default HealthScreen;
+import { Redirect } from 'expo-router';
+export default function LegacyRoute() { return <Redirect href="/famiglia" />; }

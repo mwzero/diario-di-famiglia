@@ -1,2 +1,2 @@
-import { DiaryScreen } from '../screens/main';
-export default DiaryScreen;
+import { Redirect } from 'expo-router';
+export default function LegacyRoute() { return <Redirect href="/famiglia" />; }
